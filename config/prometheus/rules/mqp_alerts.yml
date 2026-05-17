@@ -1,0 +1,87 @@
+groups:
+  - name: mqp-availability
+    interval: 30s
+    rules:
+      - alert: BackendDown
+        expr: up{job="mqp-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: backend
+        annotations:
+          summary: "🖥️ Backend Fora do Ar"
+          description: "O servidor da API está sem resposta há mais de 1 minuto."
+
+      - alert: DatabaseDown
+        expr: up{job="postgres-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: database
+        annotations:
+          summary: "🗄️ Banco de Dados Offline"
+          description: "O PostgreSQL está inacessível há mais de 1 minuto."
+
+  - name: mqp-performance
+    rules:
+      - alert: HighResponseTime
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket{job="mqp-backend"}[5m])) by (le, endpoint)
+          ) > 2
+        for: 5m
+        labels:
+          severity: warning
+          service: backend
+        annotations:
+          summary: "⏱️ Latência Alta no Backend"
+          description: "P95 em {{ $labels.endpoint }} acima de 2s (atual: {{ $value | humanizeDuration }})."
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="mqp-backend", status_code=~"5.."}[5m]))
+          /
+          sum(rate(http_requests_total{job="mqp-backend"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: backend
+        annotations:
+          summary: "❌ Taxa de Erros 5xx Elevada"
+          description: "Erros 5xx acima de 5% nos últimos 5 minutos (atual: {{ $value | humanizePercentage }})."
+
+  - name: mqp-resources
+    rules:
+      - alert: HighMemoryUsage
+        expr: |
+          container_memory_usage_bytes{name=~"mqp_.*"}
+          / container_spec_memory_limit_bytes{name=~"mqp_.*"} > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          service: infra
+        annotations:
+          summary: "💾 Memória Crítica"
+          description: "Container {{ $labels.name }} usando mais de 85% da memória limite."
+
+      - alert: HighCpuUsage
+        expr: |
+          rate(container_cpu_usage_seconds_total{name=~"mqp_.*"}[5m]) > 0.8
+        for: 10m
+        labels:
+          severity: warning
+          service: infra
+        annotations:
+          summary: "🔥 CPU Elevada"
+          description: "Container {{ $labels.name }} com CPU acima de 80% por mais de 10 minutos."
+
+      - alert: DiskSpaceLow
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+        for: 5m
+        labels:
+          severity: critical
+          service: infra
+        annotations:
+          summary: "💿 Disco Quase Cheio"
+          description: "Menos de 15% de espaço disponível no disco do host AWS."

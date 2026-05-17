@@ -1,0 +1,13 @@
+# Arquivo real com token e chat_id — nunca sobe para o repositório
+config/alertmanager/alertmanager.yml
+
+# Configurações locais do Claude Code (contém senhas em URLs de permissão)
+.claude/
+
+# Dados persistidos pelos containers
+prometheus_data/
+grafana_data/
+uptime_data/
+
+# Variáveis de ambiente locais
+.env
